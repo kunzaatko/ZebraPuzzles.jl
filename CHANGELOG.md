@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.2] - 2026-11-30
+
+### 🚀 Features
+
+- *(export)* Add batch puzzle records for multiple questions by @kunzaatko
+
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Generate and publish changelog in a single job by @kunzaatko
+
+
 ## [0.4.1] - 2026-11-23
 
 ### 🚀 Features
