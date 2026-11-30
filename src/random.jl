@@ -101,15 +101,38 @@ function Random.rand(::Type{AttributeQuestion{A,S}}, z::ZebraPuzzle) where {S,A}
     subject = rand(attributes(z, S))
     return AttributeQuestion{A,typeof(subject)}(subject)
 end
+
+# Subject-like categories cannot sensibly describe each other, and person-centric categories
+# cannot describe a location. Keep this predicate shared by random and enumerated questions.
+sensible_question_pair(A, S) =
+    A != S && !(A <: Subject && S <: Subject) && !(person_centric(A) && is_location(S))
+
+"""
+    sensible_questions(puzzle::ZebraPuzzle, subject::Attribute)::Vector{Question}
+
+Enumerate questions about a declared attribute variant: its position first, followed by one
+attribute question per sensible target category in puzzle declaration order. The pairing rules
+match random attribute-question generation when the subject type is not specified; the fully
+specified random overload does not filter pairs. The puzzle is not modified.
+"""
+function sensible_questions(puzzle::ZebraPuzzle, subject::Attribute)
+    check_attrtype(puzzle, subject)
+    check_attrvariant(puzzle, subject)
+    questions = Question[PositionQuestion(subject)]
+    for A in unique(attrtypes(puzzle))
+        sensible_question_pair(A, typeof(subject)) && push!(questions, AttributeQuestion{A}(subject))
+    end
+    return questions
+end
+
+export sensible_questions
+
 function Random.rand(::Type{AttributeQuestion{A}}, z::ZebraPuzzle) where {A}
     # avoid pairing subject-like attribute types with each other (questions such as "who is the
     # green house?" are nonsensical) and person-centric attribute types (see `person_centric`) with
     # location-like subjects (e.g. the job of a house)
     candidates = filter(
-        t ->
-            t != A &&
-            !(A <: Subject && t <: Subject) &&
-            !(person_centric(A) && is_location(t)),
+        t -> sensible_question_pair(A, t),
         attrtypes(z),
     )
     isempty(candidates) && throw(ArgumentError(
@@ -123,7 +146,7 @@ function Random.rand(::Type{AttributeQuestion}, z::ZebraPuzzle)
     # falling back to an incoherent one
     pairs = [
         (A, S) for A in attrtypes(z) for S in attrtypes(z) if
-        S != A && !(A <: Subject && S <: Subject) && !(person_centric(A) && is_location(S))
+        sensible_question_pair(A, S)
     ]
     isempty(pairs) && throw(ArgumentError(
         "The puzzle has no pair of attribute types that makes a sensible attribute question."

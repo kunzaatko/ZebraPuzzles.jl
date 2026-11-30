@@ -21,6 +21,67 @@ const DECLARED_COLUMNS = ["Drink", "House", "Nationality", "Pet", "Smoke"]
 
 column_index(columns, name) = findfirst(==(name), columns)
 
+@testset "sensible question enumeration" begin
+    puzzle = ZebraPuzzle(
+        Car => ("red", "blue"), Person => ("Martin", "David"),
+        Job => ("engineer", "teacher"), Drink => ("tea", "coffee"),
+    )
+    add_clues!(puzzle, [
+        AbsolutePosition(Car("red"), 1, 2),
+        Clue(Person("Martin"), Car("red")),
+        Clue(Person("Martin"), Job("engineer")),
+        Clue(Person("Martin"), Drink("tea")),
+    ])
+    before = deepcopy(puzzle)
+    car_questions = sensible_questions(puzzle, Car("red"))
+    @test car_questions == Question[PositionQuestion(Car("red")), AttributeQuestion{Drink}(Car("red"))]
+    @test sensible_questions(puzzle, Car("red")) == car_questions
+    person_questions = sensible_questions(puzzle, Person("Martin"))
+    @test person_questions == Question[
+        PositionQuestion(Person("Martin")), AttributeQuestion{Job}(Person("Martin")),
+        AttributeQuestion{Drink}(Person("Martin")),
+    ]
+    @test_throws ZP.AttributeTypeError sensible_questions(puzzle, Hat("cap"))
+    @test_throws ZP.AttributeVariantError sensible_questions(puzzle, Car("absent"))
+    records = puzzle_records(puzzle, Car("red"))
+    @test [r["question"] for r in records] == ZP.question_record.(car_questions)
+    @test [r["answer"] for r in records] == [
+        Dict("kind" => "position", "value" => 1),
+        Dict("kind" => "attribute", "attribute_type" => "Drink", "value" => "tea"),
+    ]
+    @test puzzle == before
+end
+
+@testset "puzzle_records" begin
+    puzzle = deepcopy(ZP.UNSOLVED_EINSTEINS_ZEBRA)
+    add_question!(puzzle, PositionQuestion(Drink("tea")))
+    before = deepcopy(puzzle)
+    questions = Question[PositionQuestion(House("ivory")), AttributeQuestion{Smoke}(Nationality("Englishman"))]
+    records = puzzle_records(puzzle, questions)
+    @test puzzle == before
+    @test length(records) == 2
+    @test all(r -> r["schema_version"] === 1, records)
+    @test records[1]["answer"] == Dict("kind" => "position", "value" => 4)
+    @test records[2]["answer"] == Dict("kind" => "attribute", "attribute_type" => "Smoke", "value" => "Old Gold")
+    @test records[1]["question"] == Dict("kind" => "position", "subject" => Dict("attribute_type" => "House", "value" => "ivory"))
+    @test records[2]["question"] == Dict("kind" => "attribute", "subject" => Dict("attribute_type" => "Nationality", "value" => "Englishman"), "attribute_type" => "Smoke")
+    question_texts = [last(rsplit(r["riddle"], "\n\n"; limit=2)) for r in records]
+    @test occursin("ivory", question_texts[1])
+    @test occursin("Englishman", question_texts[2])
+    @test all(text -> occursin("?", text), question_texts)
+    @test records[1]["solution"] == records[2]["solution"]
+    @test first(rsplit(records[1]["riddle"], "\n\n"; limit=2)) == first(rsplit(records[2]["riddle"], "\n\n"; limit=2))
+    @test_throws ArgumentError puzzle_records(puzzle, Question[])
+    @test_throws ZP.AttributeVariantError puzzle_records(puzzle, Question[PositionQuestion(House("absent"))])
+    @test puzzle == before
+    same_category = AttributeQuestion{House}(House("ivory"))
+    one = deepcopy(puzzle)
+    one.questions = Question[same_category]
+    @test puzzle_records(puzzle, Question[same_category])[1]["answer"] == puzzle_record(one)["answer"]
+    empty!(puzzle.clues)
+    @test_throws r"unique solution" puzzle_records(puzzle, questions)
+end
+
 @testset "puzzle_record" begin
     @testset "attribute question" begin
         puzzle = deepcopy(ZP.UNSOLVED_EINSTEINS_ZEBRA)

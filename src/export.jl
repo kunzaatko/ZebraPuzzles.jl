@@ -242,3 +242,44 @@ function puzzle_record(puzzle::UnsolvedZebraPuzzle)
 end
 
 export puzzle_record
+
+"""
+    puzzle_records(puzzle::UnsolvedZebraPuzzle, questions::AbstractVector{<:Question})
+
+Export one schema-v1 [`puzzle_record`](@ref) per explicitly supplied question, in order. The
+existing questions on `puzzle` are ignored and neither the puzzle nor the questions are mutated.
+The question list must not be empty. Questions have the same validation rules as `puzzle_record`;
+unlike random question generation, no additional category-pair restrictions are imposed.
+
+Each record is independently validated using `puzzle_record`. A rendered introduction and clues
+are shared as text across the batch; question phrasing remains randomized.
+The original clue objects are preserved, but their original wording cannot be recovered from them.
+"""
+function puzzle_records(puzzle::UnsolvedZebraPuzzle, questions::AbstractVector{<:Question})
+    isempty(questions) && throw(ArgumentError("At least one question is required."))
+    copy = deepcopy(puzzle)
+    records = Dict{String,Any}[]
+    clue_text = ""
+    for question in questions
+        copy.questions = Question[question]
+        record = puzzle_record(copy)
+        if isempty(records)
+            empty!(copy.questions)
+            clue_text = riddle(copy; quiet=true)
+        end
+        mainsubject = first(filter(a -> a <: Subject, attrtypes(copy)))
+        record["riddle"] = clue_text * "\n" * phrase(question, mainsubject)
+        push!(records, record)
+    end
+    return records
+end
+
+export puzzle_records
+
+"""
+    puzzle_records(puzzle::UnsolvedZebraPuzzle, subject::Attribute)
+
+Export records for [`sensible_questions`](@ref) about `subject`, in the same order.
+"""
+puzzle_records(puzzle::UnsolvedZebraPuzzle, subject::Attribute) =
+    puzzle_records(puzzle, sensible_questions(puzzle, subject))
